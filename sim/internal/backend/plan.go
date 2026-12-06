@@ -30,7 +30,12 @@ type Env struct {
 	// Gz is the environment for gz and for anything that talks to it.
 	// Nil when no drone uses gz.
 	Gz []string
+	// Origin is where layout.origin is in the world, x east, y north, z up
+	// in metres; nil without one.
+	Origin *Point
 }
+
+type Point struct{ X, Y, Z float64 }
 
 // Autopilot builds the processes for one drone.
 type Autopilot interface {
@@ -67,7 +72,48 @@ func Plan(lab *config.Lab, prof *config.Profile) ([]supervisor.Spec, error) {
 	if len(problems) > 0 {
 		return nil, fmt.Errorf("%s:\n  - %s", prof.Path(), strings.Join(problems, "\n  - "))
 	}
+	if err := env.moveToOrigin(); err != nil {
+		return nil, err
+	}
 	return env.specs()
+}
+
+// moveToOrigin shifts every drone by layout.origin's distance from the
+// world's origin, so the profile's 0,0 stands there, and up to its altitude.
+func (e *Env) moveToOrigin() error {
+	o := e.Profile.Layout.Origin
+	if o == nil {
+		return nil
+	}
+	world, err := e.worldHome()
+	if err != nil {
+		return err
+	}
+	x, y := world.To(*o)
+	var z float64
+	if o.Alt != nil {
+		z = *o.Alt - world.Alt
+	}
+	for i := range e.Drones {
+		e.Drones[i].X += x
+		e.Drones[i].Y += y
+		e.Drones[i].Z += z
+	}
+	e.Origin = &Point{x, y, z}
+	return nil
+}
+
+// worldHome is the world's origin on the globe: world.home, else, in gz, the
+// world's spherical_coordinates, else the default home.
+func (e *Env) worldHome() (config.Home, error) {
+	if e.Profile.World.Home != nil || !e.usesGz() {
+		return e.Home, nil
+	}
+	sdf, err := worldSDF(e)
+	if err != nil {
+		return config.Home{}, err
+	}
+	return worldOrigin(sdf)
 }
 
 // usesGz says whether any drone runs in the shared gz world.
@@ -130,15 +176,18 @@ func (e *Env) checkGroups() []string {
 	return problems
 }
 
-// specs returns the world's processes, then each drone's, in start order.
+// specs returns the world's server, each drone's processes, then the GUI, in
+// start order. The GUI comes last: one that connects while a model is being
+// created can miss it, and every gz drone's model exists once it is ready.
 func (e *Env) specs() ([]supervisor.Spec, error) {
 	var specs []supervisor.Spec
+	var gui []supervisor.Spec
 	if e.usesGz() {
 		world, err := gzWorld(e)
 		if err != nil {
 			return nil, err
 		}
-		specs = append(specs, world...)
+		specs, gui = world[:1:1], world[1:]
 	}
 	for _, d := range e.Drones {
 		s, err := autopilots[d.Group.Autopilot].Specs(e, d)
@@ -147,7 +196,7 @@ func (e *Env) specs() ([]supervisor.Spec, error) {
 		}
 		specs = append(specs, s...)
 	}
-	return specs, nil
+	return append(specs, gui...), nil
 }
 
 // captureGz builds the gz environment: the lab's activate script, plus PX4's
