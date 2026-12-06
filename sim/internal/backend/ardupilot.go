@@ -245,7 +245,7 @@ func ardupilotGzSpawn(env *Env, d config.Drone) (func(context.Context) error, er
 		if err := os.WriteFile(sdf, data, 0o644); err != nil {
 			return err
 		}
-		return spawnModel(ctx, env, sdf, d.Name, d.X, d.Y)
+		return spawnModel(ctx, env, sdf, d)
 	}, nil
 }
 

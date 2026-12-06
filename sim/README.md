@@ -36,7 +36,7 @@ missing.
 | `px4` | `sih` | PX4's own physics, `model: sihsim_quadx` |
 | `ardupilot` | `gz` | joins the shared world, `model: iris_with_ardupilot` (default) or another ardupilot_gazebo model swarmsim knows the frame of |
 | `ardupilot` | `builtin` | `vehicle: copter\|plane\|rover`; not run end to end yet |
-| `exec` | any | any command per drone, Go templates over `.Name .Index .SysID .X .Y .Lat .Lon .Alt .Dir .World` |
+| `exec` | any | any command per drone, Go templates over `.Name .Index .SysID .X .Y .Yaw .Lat .Lon .Alt .Dir .World` |
 
 The gz server is started by swarmsim, not by the first PX4, so no drone is
 special. gz drones keep the world's own origin unless the profile sets
@@ -88,6 +88,31 @@ ArduPilot in gz differs from PX4 in what swarmsim does for it:
   time (four iris in baylands). Make it a box with the mesh's bounds: in
   iris_with_standoffs, `base_collision` becomes
   `<box><size>0.304 0.473 0.09</size></box>` at pose `-0.008 0.002 -0.006`.
+
+## Placement
+
+Drones go on the profile's `layout` (`grid` or `line`, `spacing` metres apart)
+unless their group places them itself. Positions are metres from the world
+origin, x east and y north; yaw is degrees counter-clockwise from east, as in
+gz.
+
+```yaml
+groups:
+  - name: hexa
+    count: 1
+    at: [0, 0]                 # [x, y] or [x, y, yaw]
+  - name: sat
+    count: 4
+    at: [0, 0]                 # the ring's centre and the drones' yaw
+    ring: { radius: 4, start: 0 }   # sat-0 east, then counter-clockwise
+  - name: pair
+    count: 2
+    positions: [[-6, 0], [-6, 2, 90]]
+```
+
+Groups without a placement fill the layout from 0,0 as before; swarmsim does
+not check that placed drones keep clear of them. `profiles/ap-hexa-sats.yaml`
+is a hexa with four satellites, all iris until the hexa has a model.
 
 Each drone gets a swarm-wide index; MAVLink sysid is index + 1. PX4 ports come
 from the index (GCS 18570+i → 14550, API 14580+i → 14540+i), ArduPilot sends

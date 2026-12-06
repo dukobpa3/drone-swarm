@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -104,11 +105,11 @@ func (px4) Specs(env *Env, d config.Drone) ([]supervisor.Spec, error) {
 				if err := os.WriteFile(sdf, model, 0o644); err != nil {
 					return err
 				}
-				return spawnModel(ctx, env, sdf, d.Name, d.X, d.Y)
+				return spawnModel(ctx, env, sdf, d)
 			}
 			vars = append(vars, "PX4_GZ_MODEL_NAME="+d.Name)
 		} else {
-			vars = append(vars, fmt.Sprintf("PX4_GZ_MODEL_POSE=%g,%g", d.X, d.Y))
+			vars = append(vars, px4Pose(d))
 		}
 		// PX4 moves the world origin to PX4_HOME_*, so only pass it when the
 		// profile asks; otherwise the world keeps its own (baylands is in
@@ -157,6 +158,14 @@ func px4Base(g *config.Group) string {
 		return g.Base
 	}
 	return strings.TrimPrefix(g.Model, "gz_")
+}
+
+// px4Pose is where PX4 spawns its own model: x,y,z,roll,pitch,yaw in radians.
+func px4Pose(d config.Drone) string {
+	if d.Yaw == 0 {
+		return fmt.Sprintf("PX4_GZ_MODEL_POSE=%g,%g", d.X, d.Y)
+	}
+	return fmt.Sprintf("PX4_GZ_MODEL_POSE=%g,%g,0,0,0,%g", d.X, d.Y, d.Yaw*math.Pi/180)
 }
 
 func px4Home(h config.Home) []string {

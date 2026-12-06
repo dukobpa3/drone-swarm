@@ -130,6 +130,45 @@ func TestDronesLayout(t *testing.T) {
 	}
 }
 
+func TestDronesPlacement(t *testing.T) {
+	p := &Profile{
+		Layout: Layout{Kind: "line", Spacing: 2},
+		Groups: []Group{
+			{Name: "hexa", Count: 1, At: []float64{10, 5, 90}},
+			{Name: "sat", Count: 4, At: []float64{10, 5, 90}, Ring: &Ring{Radius: 4}},
+			{Name: "free", Count: 2},
+			{Name: "pin", Count: 2, Positions: [][]float64{{-3, -3}, {-3, 3, 45}}},
+		},
+	}
+	drones, err := p.Drones()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][3]float64{
+		"hexa-0": {10, 5, 90},
+		"sat-0":  {14, 5, 90}, "sat-1": {10, 9, 90}, "sat-2": {6, 5, 90}, "sat-3": {10, 1, 90},
+		// only the groups without a placement are on the layout, from 0,0
+		"free-0": {0, 0, 0}, "free-1": {2, 0, 0},
+		"pin-0": {-3, -3, 0}, "pin-1": {-3, 3, 45},
+	}
+	for _, d := range drones {
+		if got := [3]float64{d.X, d.Y, d.Yaw}; got != want[d.Name] {
+			t.Errorf("%s at %v, want %v", d.Name, got, want[d.Name])
+		}
+	}
+	if drones[5].Name != "free-0" || drones[5].SysID != 6 {
+		t.Errorf("placement changed the order: %+v", drones[5])
+	}
+
+	p.Groups = []Group{{Name: "sat", Count: 2, Ring: &Ring{Radius: 2, Start: 90}}}
+	if drones, err = p.Drones(); err != nil {
+		t.Fatal(err)
+	}
+	if d := drones[0]; d.X != 0 || d.Y != 2 {
+		t.Errorf("ring start 90: sat-0 at %g,%g, want 0,2", d.X, d.Y)
+	}
+}
+
 func TestDronesErrors(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -140,6 +179,12 @@ func TestDronesErrors(t *testing.T) {
 		{"duplicate", Profile{Layout: Layout{Kind: "grid"}, Groups: []Group{{Name: "a", Count: 1}, {Name: "a", Count: 1}}}, "duplicate drone name"},
 		{"empty", Profile{Layout: Layout{Kind: "grid"}}, "no drones"},
 		{"layout", Profile{Layout: Layout{Kind: "ring"}, Groups: []Group{{Name: "a", Count: 1}}}, `layout.kind "ring"`},
+		{"one spot", Profile{Groups: []Group{{Name: "a", Count: 2, At: []float64{0, 0}}}}, "on one spot"},
+		{"at", Profile{Groups: []Group{{Name: "a", Count: 1, At: []float64{1}}}}, `group "a": at: want [x, y]`},
+		{"radius", Profile{Groups: []Group{{Name: "a", Count: 2, Ring: &Ring{}}}}, "ring.radius"},
+		{"positions count", Profile{Groups: []Group{{Name: "a", Count: 2, Positions: [][]float64{{0, 0}}}}}, "1 for 2 drones"},
+		{"positions and ring", Profile{Groups: []Group{{Name: "a", Count: 1, Positions: [][]float64{{0, 0}}, Ring: &Ring{Radius: 1}}}}, "either positions or at/ring"},
+		{"position", Profile{Groups: []Group{{Name: "a", Count: 1, Positions: [][]float64{{0, 0, 0, 0}}}}}, "positions[0]"},
 	} {
 		if _, err := tc.p.Drones(); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: want %q, got %v", tc.name, tc.want, err)

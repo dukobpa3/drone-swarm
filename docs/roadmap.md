@@ -30,9 +30,16 @@ Done:
   4 ms the four take gz 41%, PX4 35%, SITL 30% of the CPU, in real time; ArduPilot needs
   a SITL patch there to join a world that already runs.
 
+- **Placement**: a group can stand at a point, on a ring around one, or at its own
+  positions, each with a yaw (`sim/profiles/ap-hexa-sats.yaml`: a hexa and four satellites
+  around it).
+
 Left:
 
 - **Sensors on ArduPilot drones**, a lidar first: see phase 1.
+- **Our own airframes**: a heavy ArduPilot hexa (15 to 40 kg) with its gz model and frame
+  parameters, and the satellites' models. swarmsim knows the frame parameters of the iris
+  and the zephyr only; a profile has to be able to name a model and its parameter file.
 
 ## Phase 1: collision avoidance in the autopilot
 

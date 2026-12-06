@@ -82,9 +82,9 @@ func printPlan(out io.Writer, lab *config.Lab, prof *config.Profile, drones []co
 	p.printf("\n")
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	t := &printer{w: tw}
-	t.printf("DRONE\tAUTOPILOT\tSIM\tSYSID\tPOS\tMAVLINK\n")
+	t.printf("DRONE\tAUTOPILOT\tSIM\tSYSID\tPOS\tYAW\tMAVLINK\n")
 	for _, d := range drones {
-		t.printf("%s\t%s\t%s\t%d\t%g,%g\t%s\n", d.Name, d.Group.Autopilot, d.Group.Sim, d.SysID, d.X, d.Y, ports(d))
+		t.printf("%s\t%s\t%s\t%d\t%g,%g\t%g\t%s\n", d.Name, d.Group.Autopilot, d.Group.Sim, d.SysID, d.X, d.Y, d.Yaw, ports(d))
 	}
 	if err := errors.Join(p.err, t.err, tw.Flush()); err != nil {
 		return err
