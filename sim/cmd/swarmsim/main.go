@@ -79,6 +79,13 @@ func printPlan(out io.Writer, lab *config.Lab, prof *config.Profile, drones []co
 	if step := backend.Step(prof, drones); step > 0 {
 		p.printf("physics: %g ms steps\n", step*1000)
 	}
+	if o := prof.Layout.Origin; o != nil {
+		p.printf("origin:  %.7f,%.7f", o.Lat, o.Lon)
+		if o.Alt != nil {
+			p.printf(" at %g m", *o.Alt)
+		}
+		p.printf(" (positions below are from here)\n")
+	}
 	p.printf("\n")
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	t := &printer{w: tw}

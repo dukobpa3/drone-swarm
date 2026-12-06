@@ -162,10 +162,10 @@ func px4Base(g *config.Group) string {
 
 // px4Pose is where PX4 spawns its own model: x,y,z,roll,pitch,yaw in radians.
 func px4Pose(d config.Drone) string {
-	if d.Yaw == 0 {
+	if d.Z == 0 && d.Yaw == 0 {
 		return fmt.Sprintf("PX4_GZ_MODEL_POSE=%g,%g", d.X, d.Y)
 	}
-	return fmt.Sprintf("PX4_GZ_MODEL_POSE=%g,%g,0,0,0,%g", d.X, d.Y, d.Yaw*math.Pi/180)
+	return fmt.Sprintf("PX4_GZ_MODEL_POSE=%g,%g,%g,0,0,%g", d.X, d.Y, d.Z, d.Yaw*math.Pi/180)
 }
 
 func px4Home(h config.Home) []string {

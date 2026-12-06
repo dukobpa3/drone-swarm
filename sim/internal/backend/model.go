@@ -155,8 +155,8 @@ func spawnModel(ctx context.Context, env *Env, sdfPath string, d config.Drone) e
 		return err
 	}
 	yaw := d.Yaw * math.Pi / 180
-	req := fmt.Sprintf(`sdf_filename: %q, name: %q, allow_renaming: false, pose: {position: {x: %g, y: %g, z: 0}, orientation: {z: %g, w: %g}}`,
-		sdfPath, d.Name, d.X, d.Y, math.Sin(yaw/2), math.Cos(yaw/2))
+	req := fmt.Sprintf(`sdf_filename: %q, name: %q, allow_renaming: false, pose: {position: {x: %g, y: %g, z: %g}, orientation: {z: %g, w: %g}}`,
+		sdfPath, d.Name, d.X, d.Y, d.Z, math.Sin(yaw/2), math.Cos(yaw/2))
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, gz, "service", "-s", "/world/"+env.Profile.WorldName()+"/create",

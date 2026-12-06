@@ -105,4 +105,7 @@ func TestPX4Pose(t *testing.T) {
 	if got := px4Pose(config.Drone{X: 1, Y: 2, Yaw: 180}); got != fmt.Sprintf("PX4_GZ_MODEL_POSE=1,2,0,0,0,%g", math.Pi) {
 		t.Errorf("yaw 180: %s", got)
 	}
+	if got := px4Pose(config.Drone{X: 1, Y: 2, Z: 0.5}); got != "PX4_GZ_MODEL_POSE=1,2,0.5,0,0,0" {
+		t.Errorf("z 0.5: %s", got)
+	}
 }

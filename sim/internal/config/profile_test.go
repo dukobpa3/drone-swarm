@@ -220,3 +220,12 @@ func TestHomeOffset(t *testing.T) {
 		t.Errorf("altitude changed: %g", o.Alt)
 	}
 }
+
+func TestHomeTo(t *testing.T) {
+	h := Home{Lat: 37.4121731, Lon: -121.9988787}
+	o := h.Offset(-19.6, 28.6)
+	x, y := h.To(Origin{Lat: o.Lat, Lon: o.Lon})
+	if math.Abs(x+19.6) > 1e-6 || math.Abs(y-28.6) > 1e-6 {
+		t.Errorf("To(Offset(-19.6, 28.6)) = %g, %g", x, y)
+	}
+}

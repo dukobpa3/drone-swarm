@@ -1,12 +1,17 @@
 # A heavy hexa with four satellites around it, all ArduPilot. The hexa is an
 # iris until its own model exists; the formation is what this shows.
-# Positions are metres from the world origin, x east, y north.
+# Positions are metres from layout.origin, x east, y north.
 name: ap-hexa-sats
 
 world:
   sim: gz
   name: baylands
   gui: true
+
+layout:
+  # Open ground in baylands. Its ground is about 0.5 m above the world's
+  # elevation (38 m); below it the drones would fall through the mesh.
+  origin: { lat: 37.41243, lon: -121.9991, alt: 38.7 }
 
 groups:
   - name: hexa

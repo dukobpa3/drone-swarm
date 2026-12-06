@@ -46,6 +46,20 @@ type Layout struct {
 	Spacing float64 `yaml:"spacing"`
 	// Columns of the grid; 0 means a square-ish grid.
 	Columns int `yaml:"columns"`
+	// Origin moves the whole profile: the 0,0 of the layout and of every
+	// group's placement stands at this lat/lon instead of at the world's
+	// origin. The world and its GPS origin stay as they are.
+	Origin *Origin `yaml:"origin"`
+}
+
+type Origin struct {
+	Lat float64 `yaml:"lat"`
+	Lon float64 `yaml:"lon"`
+	// Alt is where the drones are put, metres above sea level like the
+	// world's elevation: just above the ground, which is rarely at the
+	// world's own height away from its origin. A model put under a mesh
+	// ground falls through it. Without it drones go at the world's height.
+	Alt *float64 `yaml:"alt"`
 }
 
 type Group struct {
@@ -116,9 +130,9 @@ type Drone struct {
 	// instance ports from it, so different autopilots never share ports.
 	Index int
 	SysID int
-	// Position in metres, x east, y north, and yaw in degrees
+	// Position in metres, x east, y north, z up, and yaw in degrees
 	// counter-clockwise from east.
-	X, Y, Yaw float64
+	X, Y, Z, Yaw float64
 }
 
 // LoadProfile reads a profile. Its paths become absolute: processes such as gz
@@ -340,6 +354,15 @@ func round(v float64) float64 {
 		return 0
 	}
 	return r
+}
+
+// To returns how far o is from h, in metres east and north: the inverse of
+// Offset.
+func (h Home) To(o Origin) (x, y float64) {
+	const r = 6378137.0
+	y = (o.Lat - h.Lat) * math.Pi / 180 * r
+	x = (o.Lon - h.Lon) * math.Pi / 180 * r * math.Cos(h.Lat*math.Pi/180)
+	return x, y
 }
 
 // Offset returns the home moved by x east and y north metres.

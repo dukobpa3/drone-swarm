@@ -139,7 +139,9 @@ func (ardupilot) Specs(env *Env, d config.Drone) ([]supervisor.Spec, error) {
 		model = "JSON"
 		defaults = append(defaults, ardupilotDefaults(lab.Root, ardupilotGzFrames[ardupilotGzBase(g)].defaults))
 		// SITL puts gz's x=0, y=0 at its home: the drone's place comes from gz.
-		if home, err = ardupilotGzHome(env); err != nil {
+		// world.home when the profile sets it (PX4 moves the world there
+		// too), else the world's own.
+		if home, err = env.worldHome(); err != nil {
 			return nil, err
 		}
 		if spawn, err = ardupilotGzSpawn(env, d); err != nil {
@@ -208,19 +210,6 @@ func ardupilotGzSDF(env *Env, g *config.Group) (string, error) {
 		return "", fmt.Errorf("%s: want one ArduPilotPlugin with fdm_port_in, found %d", sdf, n)
 	}
 	return sdf, nil
-}
-
-// ardupilotGzHome is where SITL puts the gz world's origin: world.home when
-// the profile sets it (PX4 moves the world there too), else the world's own.
-func ardupilotGzHome(env *Env) (config.Home, error) {
-	if env.Profile.World.Home != nil {
-		return *env.Profile.World.Home, nil
-	}
-	sdf, err := worldSDF(env)
-	if err != nil {
-		return config.Home{}, err
-	}
-	return worldOrigin(sdf)
 }
 
 // ardupilotGzSpawn returns the hook that writes the drone's copy of the model,

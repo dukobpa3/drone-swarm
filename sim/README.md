@@ -36,10 +36,12 @@ missing.
 | `px4` | `sih` | PX4's own physics, `model: sihsim_quadx` |
 | `ardupilot` | `gz` | joins the shared world, `model: iris_with_ardupilot` (default) or another ardupilot_gazebo model swarmsim knows the frame of |
 | `ardupilot` | `builtin` | `vehicle: copter\|plane\|rover`; not run end to end yet |
-| `exec` | any | any command per drone, Go templates over `.Name .Index .SysID .X .Y .Yaw .Lat .Lon .Alt .Dir .World` |
+| `exec` | any | any command per drone, Go templates over `.Name .Index .SysID .X .Y .Z .Yaw .Lat .Lon .Alt .Dir .World` |
 
 The gz server is started by swarmsim, not by the first PX4, so no drone is
-special. gz drones keep the world's own origin unless the profile sets
+special. The GUI starts after the last drone: a GUI that connects while a
+model is being created can miss it (the model is in the world, not in the
+GUI's entity tree). gz drones keep the world's own origin unless the profile sets
 `world.home`. PX4 and ArduPilot drones share one world (`profiles/mixed-gz.yaml`).
 
 ## Physics step
@@ -109,6 +111,16 @@ groups:
     count: 2
     positions: [[-6, 0], [-6, 2, 90]]
 ```
+
+`layout.origin: { lat, lon, alt }` moves the whole profile: its 0,0 stands
+there instead of at the world's origin, and every position above is relative to
+it. The world and its GPS origin stay, so missions planned on the map stay
+valid. `alt` (metres above sea level, like the world's elevation) is the
+height the drones are put at; without it they go at the world's own height,
+which away from its origin can be under the ground, and a model put under a
+mesh ground falls through it. Put them a little above the ground: they settle. With
+the GUI on, its camera moves to the origin once the GUI is up, looking at it as
+gz's default camera looks at the world's origin.
 
 Groups without a placement fill the layout from 0,0 as before; swarmsim does
 not check that placed drones keep clear of them. `profiles/ap-hexa-sats.yaml`
