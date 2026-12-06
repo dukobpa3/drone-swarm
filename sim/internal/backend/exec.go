@@ -19,7 +19,7 @@ type execBackend struct{}
 type execData struct {
 	Name          string
 	Index, SysID  int
-	X, Y          float64
+	X, Y, Z, Yaw  float64
 	Lat, Lon, Alt float64
 	// Dir is the drone's working directory, World the gz world name.
 	Dir, World string
@@ -69,7 +69,7 @@ func execBase(env *Env, g *config.Group) []string {
 func execExpand(env *Env, d config.Drone) (args, vars []string, err error) {
 	h := env.Home.Offset(d.X, d.Y)
 	data := execData{
-		Name: d.Name, Index: d.Index, SysID: d.SysID, X: d.X, Y: d.Y,
+		Name: d.Name, Index: d.Index, SysID: d.SysID, X: d.X, Y: d.Y, Z: d.Z, Yaw: d.Yaw,
 		Lat: h.Lat, Lon: h.Lon, Alt: h.Alt,
 		Dir: env.droneDir(d), World: env.Profile.WorldName(),
 	}

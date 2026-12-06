@@ -117,7 +117,7 @@ groups:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(specs); got != "gz,gz-gui,e-0" {
+	if got := names(specs); got != "gz,e-0,gz-gui" {
 		t.Fatalf("specs %s", got)
 	}
 	if !specs[0].Critical || specs[0].Ready == nil {
@@ -126,7 +126,7 @@ groups:
 	if got := specs[0].Args[len(specs[0].Args)-1]; got != sdf {
 		t.Fatalf("world sdf %q, want %q", got, sdf)
 	}
-	drone := specs[2]
+	drone := specs[1]
 	if !strings.HasSuffix(drone.Path, "/bin/gz") || drone.Args[0] != "field" {
 		t.Fatalf("gz drone should run with the gz env: %s %v", drone.Path, drone.Args)
 	}

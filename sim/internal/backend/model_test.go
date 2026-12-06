@@ -122,25 +122,26 @@ func TestComposeModel(t *testing.T) {
 func TestSpawnModel(t *testing.T) {
 	prof := &config.Profile{World: config.World{Name: "field"}}
 	ctx := context.Background()
+	d := config.Drone{Name: "d", X: 1, Y: 2, Yaw: 90}
 
 	// the stub echoes its arguments so the request can be checked
 	env := &Env{Profile: prof, Gz: gzBin(t, `echo "$@"; echo "data: true"`, "")}
-	if err := spawnModel(ctx, env, "/run/d/model.sdf", "d", 1, 2); err != nil {
+	if err := spawnModel(ctx, env, "/run/d/model.sdf", d); err != nil {
 		t.Fatal(err)
 	}
 
 	env.Gz = gzBin(t, `echo "data: false"`, "")
-	if err := spawnModel(ctx, env, "/run/d/model.sdf", "d", 1, 2); err == nil || !strings.Contains(err.Error(), "world refused it") {
+	if err := spawnModel(ctx, env, "/run/d/model.sdf", d); err == nil || !strings.Contains(err.Error(), "world refused it") {
 		t.Fatalf("want refused, got %v", err)
 	}
 
 	env.Gz = gzBin(t, `echo "no service" >&2; exit 1`, "")
-	if err := spawnModel(ctx, env, "/run/d/model.sdf", "d", 1, 2); err == nil || !strings.Contains(err.Error(), "no service") {
+	if err := spawnModel(ctx, env, "/run/d/model.sdf", d); err == nil || !strings.Contains(err.Error(), "no service") {
 		t.Fatalf("want the gz output in the error, got %v", err)
 	}
 
 	env.Gz = envcap.With(nil, "PATH=/nonexistent")
-	if err := spawnModel(ctx, env, "/run/d/model.sdf", "d", 1, 2); err == nil {
+	if err := spawnModel(ctx, env, "/run/d/model.sdf", d); err == nil {
 		t.Fatal("want an error without gz")
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -148,12 +149,14 @@ func composeModel(name, base string, mounts []mount) []byte {
 }
 
 // spawnModel asks the running world to create the model from an SDF file.
-func spawnModel(ctx context.Context, env *Env, sdfPath, name string, x, y float64) error {
+func spawnModel(ctx context.Context, env *Env, sdfPath string, d config.Drone) error {
 	gz, err := envcap.LookPath(env.Gz, "gz")
 	if err != nil {
 		return err
 	}
-	req := fmt.Sprintf(`sdf_filename: %q, name: %q, allow_renaming: false, pose: {position: {x: %g, y: %g, z: 0}}`, sdfPath, name, x, y)
+	yaw := d.Yaw * math.Pi / 180
+	req := fmt.Sprintf(`sdf_filename: %q, name: %q, allow_renaming: false, pose: {position: {x: %g, y: %g, z: %g}, orientation: {z: %g, w: %g}}`,
+		sdfPath, d.Name, d.X, d.Y, d.Z, math.Sin(yaw/2), math.Cos(yaw/2))
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, gz, "service", "-s", "/world/"+env.Profile.WorldName()+"/create",
@@ -161,10 +164,10 @@ func spawnModel(ctx context.Context, env *Env, sdfPath, name string, x, y float6
 	cmd.Env = env.Gz
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("spawn %s from %s: %w: %s", name, sdfPath, err, bytes.TrimSpace(out))
+		return fmt.Errorf("spawn %s from %s: %w: %s", d.Name, sdfPath, err, bytes.TrimSpace(out))
 	}
 	if !bytes.Contains(out, []byte("data: true")) {
-		return fmt.Errorf("spawn %s from %s: world refused it: %s", name, sdfPath, bytes.TrimSpace(out))
+		return fmt.Errorf("spawn %s from %s: world refused it: %s", d.Name, sdfPath, bytes.TrimSpace(out))
 	}
 	return nil
 }

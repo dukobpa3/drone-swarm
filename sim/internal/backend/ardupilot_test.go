@@ -2,6 +2,7 @@ package backend
 
 import (
 	"context"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/dukobpa3/drone-swarm-sim/internal/config"
 	"github.com/dukobpa3/drone-swarm-sim/internal/envcap"
+	"github.com/dukobpa3/drone-swarm-sim/internal/supervisor"
 )
 
 const irisSDF = `<?xml version="1.0"?>
@@ -282,5 +284,83 @@ func TestScaleGains(t *testing.T) {
 	}
 	if got := scaleGains(in, 1); string(got) != string(in) {
 		t.Fatal("1 ms must leave the model as it is")
+	}
+}
+
+func TestMoveToOrigin(t *testing.T) {
+	labYAML, world := apLab(t)
+	lab, prof := setup(t, labYAML, `
+world: { sim: gz, name: `+world+` }
+layout: { origin: { lat: 37.5, lon: -122.25 } }
+groups:
+  - { name: ap, autopilot: ardupilot, count: 1, at: [1, 2] }
+`)
+	drones, err := prof.Drones()
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := &Env{Lab: lab, Profile: prof, Drones: drones, Home: DefaultHome}
+
+	// the origin is the world's own: nothing moves
+	if err := env.moveToOrigin(); err != nil {
+		t.Fatal(err)
+	}
+	if d := env.Drones[0]; d.X != 1 || d.Y != 2 {
+		t.Fatalf("at the world's origin: %g,%g, want 1,2", d.X, d.Y)
+	}
+
+	// 100 m north and 50 m west of the world's origin, on ground 0.6 m above
+	// the world's elevation of 38 m
+	o := config.Home{Lat: 37.5, Lon: -122.25}.Offset(-50, 100)
+	alt := 38.6
+	prof.Layout.Origin = &config.Origin{Lat: o.Lat, Lon: o.Lon, Alt: &alt}
+	if err := env.moveToOrigin(); err != nil {
+		t.Fatal(err)
+	}
+	if d := env.Drones[0]; math.Abs(d.X+49) > 1e-6 || math.Abs(d.Y-102) > 1e-6 || math.Abs(d.Z-0.6) > 1e-9 {
+		t.Errorf("moved to %g,%g,%g, want -49,102,0.6", d.X, d.Y, d.Z)
+	}
+}
+
+func TestLookAt(t *testing.T) {
+	// the stub records its request: the GUI camera goes 6 m west of and 6 m
+	// above the origin
+	rec := filepath.Join(t.TempDir(), "req")
+	env := gzBin(t, `echo "$@" > `+rec+`; echo 'data: true'`, "")
+	gz, err := envcap.LookPath(env, "gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lookAt(context.Background(), gz, env, Point{-20, 28, 0.5}); err != nil {
+		t.Fatal(err)
+	}
+	req, _ := os.ReadFile(rec)
+	for _, want := range []string{"/gui/move_to/pose", "gz.msgs.GUICamera", "x: -26, y: 28, z: 6.5"} {
+		if !strings.Contains(string(req), want) {
+			t.Errorf("request lacks %q: %s", want, req)
+		}
+	}
+}
+
+func TestPlanGuiLooksAtOrigin(t *testing.T) {
+	labYAML, world := apLab(t)
+	plan := func(layout string) supervisor.Spec {
+		lab, prof := setup(t, labYAML, `
+world: { sim: gz, name: `+world+`, gui: true }
+`+layout+`
+groups:
+  - { name: ap, autopilot: ardupilot, count: 1 }
+`)
+		specs, err := Plan(lab, prof)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return specs[len(specs)-1]
+	}
+	if gui := plan(""); gui.Name != "gz-gui" || gui.After != nil {
+		t.Errorf("without an origin the GUI keeps its camera: %s, after %v", gui.Name, gui.After != nil)
+	}
+	if gui := plan("layout: { origin: { lat: 37.5, lon: -122.25 } }"); gui.After == nil {
+		t.Error("with an origin the GUI should move its camera there")
 	}
 }

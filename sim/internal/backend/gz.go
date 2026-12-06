@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/xml"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"strings"
@@ -50,14 +51,18 @@ func gzWorld(env *Env) ([]supervisor.Spec, error) {
 		Ready:    ready,
 	}}
 	if env.Profile.World.GUI {
-		specs = append(specs, supervisor.Spec{
+		gui := supervisor.Spec{
 			Name: "gz-gui",
 			Path: gz,
 			Args: []string{"sim", "-g"},
 			Env:  env.Gz,
 			Dir:  env.Dir,
 			Log:  env.logPath("gz-gui"),
-		})
+		}
+		if o := env.Origin; o != nil {
+			gui.After = func(ctx context.Context) error { return lookAt(ctx, gz, env.Gz, *o) }
+		}
+		specs = append(specs, gui)
 	}
 	return specs, nil
 }
@@ -125,6 +130,31 @@ func setStep(ctx context.Context, gz string, env []string, world string, step fl
 		return fmt.Errorf("set the physics step of %q to %gs: world refused it: %s", world, step, bytes.TrimSpace(out))
 	}
 	return nil
+}
+
+// lookAt moves the GUI's camera to look at p the way gz's default camera
+// looks at the world's origin: 6 m behind (west) and 6 m up, pitched down by
+// 0.5 rad. It retries until the GUI serves the request.
+func lookAt(ctx context.Context, gz string, env []string, p Point) error {
+	req := fmt.Sprintf("pose: {position: {x: %g, y: %g, z: %g}, orientation: {y: %g, w: %g}}",
+		p.X-6, p.Y, p.Z+6, math.Sin(0.25), math.Cos(0.25))
+	deadline := time.Now().Add(gzReadyTimeout)
+	var out []byte
+	for time.Now().Before(deadline) {
+		cmd := exec.CommandContext(ctx, gz, "service", "-s", "/gui/move_to/pose",
+			"--reqtype", "gz.msgs.GUICamera", "--reptype", "gz.msgs.Boolean", "--timeout", "2000", "--req", req)
+		cmd.Env = env
+		out, _ = cmd.CombinedOutput()
+		if bytes.Contains(out, []byte("data: true")) {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second):
+		}
+	}
+	return fmt.Errorf("move the GUI camera to the origin: no answer in %v: %s", gzReadyTimeout, bytes.TrimSpace(out))
 }
 
 // waitWorld polls gz topics until the world publishes its clock.

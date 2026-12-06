@@ -46,6 +46,20 @@ type Layout struct {
 	Spacing float64 `yaml:"spacing"`
 	// Columns of the grid; 0 means a square-ish grid.
 	Columns int `yaml:"columns"`
+	// Origin moves the whole profile: the 0,0 of the layout and of every
+	// group's placement stands at this lat/lon instead of at the world's
+	// origin. The world and its GPS origin stay as they are.
+	Origin *Origin `yaml:"origin"`
+}
+
+type Origin struct {
+	Lat float64 `yaml:"lat"`
+	Lon float64 `yaml:"lon"`
+	// Alt is where the drones are put, metres above sea level like the
+	// world's elevation: just above the ground, which is rarely at the
+	// world's own height away from its origin. A model put under a mesh
+	// ground falls through it. Without it drones go at the world's height.
+	Alt *float64 `yaml:"alt"`
 }
 
 type Group struct {
@@ -77,6 +91,26 @@ type Group struct {
 	// e.g. "{{.Index}}", "{{.SysID}}", "{{.Name}}", "{{.X}}".
 	Command []string          `yaml:"command"`
 	Env     map[string]string `yaml:"env"`
+
+	// Placement. A group with none of these goes on the profile's layout.
+	// Positions are metres, x east and y north of the world origin; yaw is
+	// degrees counter-clockwise from east, as in gz.
+	//
+	// At is [x, y] or [x, y, yaw]: the drone of a group of one, or the centre
+	// of the group's ring.
+	At []float64 `yaml:"at"`
+	// Ring spreads the group evenly on a circle around At.
+	Ring *Ring `yaml:"ring"`
+	// Positions place each drone of the group: count entries of [x, y] or
+	// [x, y, yaw].
+	Positions [][]float64 `yaml:"positions"`
+}
+
+type Ring struct {
+	Radius float64 `yaml:"radius"`
+	// Start is the direction of the first drone from the centre, degrees
+	// counter-clockwise from east; the others follow counter-clockwise.
+	Start float64 `yaml:"start"`
 }
 
 type Payload struct {
@@ -96,8 +130,9 @@ type Drone struct {
 	// instance ports from it, so different autopilots never share ports.
 	Index int
 	SysID int
-	// Position on the layout in metres, x east, y north.
-	X, Y float64
+	// Position in metres, x east, y north, z up, and yaw in degrees
+	// counter-clockwise from east.
+	X, Y, Z, Yaw float64
 }
 
 // LoadProfile reads a profile. Its paths become absolute: processes such as gz
@@ -214,22 +249,120 @@ func (p *Profile) Drones() ([]Drone, error) {
 	if len(drones) == 0 {
 		return nil, fmt.Errorf("%s: no drones, add at least one group", p.path)
 	}
+	if err := p.place(drones); err != nil {
+		return nil, err
+	}
+	return drones, nil
+}
+
+// place puts groups with their own placement where they ask, and the rest on
+// the layout, in order.
+func (p *Profile) place(drones []Drone) error {
+	var onLayout []*Drone
+	for i := 0; i < len(drones); {
+		g := drones[i].Group
+		group := drones[i : i+g.Count]
+		i += g.Count
+		if !g.placed() {
+			for j := range group {
+				onLayout = append(onLayout, &group[j])
+			}
+			continue
+		}
+		if err := g.place(group); err != nil {
+			return fmt.Errorf("group %q: %w", g.Name, err)
+		}
+	}
+	if len(onLayout) == 0 {
+		return nil
+	}
 	cols := p.Layout.Columns
 	switch p.Layout.Kind {
 	case "line":
-		cols = len(drones)
+		cols = len(onLayout)
 	case "grid":
 		if cols <= 0 {
-			cols = int(math.Ceil(math.Sqrt(float64(len(drones)))))
+			cols = int(math.Ceil(math.Sqrt(float64(len(onLayout)))))
 		}
 	default:
-		return nil, fmt.Errorf("layout.kind %q: use grid or line", p.Layout.Kind)
+		return fmt.Errorf("layout.kind %q: use grid or line", p.Layout.Kind)
 	}
-	for i := range drones {
-		drones[i].X = float64(i%cols) * p.Layout.Spacing
-		drones[i].Y = float64(i/cols) * p.Layout.Spacing
+	for i, d := range onLayout {
+		d.X = float64(i%cols) * p.Layout.Spacing
+		d.Y = float64(i/cols) * p.Layout.Spacing
 	}
-	return drones, nil
+	return nil
+}
+
+func (g *Group) placed() bool { return g.At != nil || g.Ring != nil || g.Positions != nil }
+
+func (g *Group) place(group []Drone) error {
+	if g.Positions != nil {
+		if g.At != nil || g.Ring != nil {
+			return fmt.Errorf("positions: give either positions or at/ring")
+		}
+		if len(g.Positions) != g.Count {
+			return fmt.Errorf("positions: %d for %d drones", len(g.Positions), g.Count)
+		}
+		for i, pos := range g.Positions {
+			if err := setPose(&group[i], pos); err != nil {
+				return fmt.Errorf("positions[%d]: %w", i, err)
+			}
+		}
+		return nil
+	}
+	var centre Drone
+	if g.At != nil {
+		if err := setPose(&centre, g.At); err != nil {
+			return fmt.Errorf("at: %w", err)
+		}
+	}
+	if g.Ring == nil {
+		if g.Count > 1 {
+			return fmt.Errorf("at puts %d drones on one spot: add a ring or positions", g.Count)
+		}
+		group[0].X, group[0].Y, group[0].Yaw = centre.X, centre.Y, centre.Yaw
+		return nil
+	}
+	if g.Ring.Radius <= 0 {
+		return fmt.Errorf("ring.radius must be above 0")
+	}
+	for i := range group {
+		a := (g.Ring.Start + 360*float64(i)/float64(g.Count)) * math.Pi / 180
+		group[i].X = round(centre.X + g.Ring.Radius*math.Cos(a))
+		group[i].Y = round(centre.Y + g.Ring.Radius*math.Sin(a))
+		group[i].Yaw = centre.Yaw
+	}
+	return nil
+}
+
+func setPose(d *Drone, pos []float64) error {
+	if len(pos) != 2 && len(pos) != 3 {
+		return fmt.Errorf("want [x, y] or [x, y, yaw], got %v", pos)
+	}
+	d.X, d.Y = pos[0], pos[1]
+	if len(pos) == 3 {
+		d.Yaw = pos[2]
+	}
+	return nil
+}
+
+// round keeps ring positions free of float noise (4e-16 or -0 instead of 0).
+func round(v float64) float64 {
+	r := math.Round(v*1e6) / 1e6
+	if r == 0 {
+		return 0
+	}
+	return r
+}
+
+// To returns how far o is from h, in metres east and north: the inverse of
+// Offset.
+func (h Home) To(o Origin) (x, y float64) {
+	const r = 6378137.0
+	y = (o.Lat - h.Lat) * math.Pi / 180 * r
+	x = (o.Lon - h.Lon) * math.Pi / 180 * r * math.Cos(h.Lat*math.Pi/180)
+	return x, y
 }
 
 // Offset returns the home moved by x east and y north metres.

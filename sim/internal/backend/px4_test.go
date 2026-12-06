@@ -3,11 +3,15 @@ package backend
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/dukobpa3/drone-swarm-sim/internal/config"
 )
 
 func logFile(t *testing.T, body string) string {
@@ -91,5 +95,17 @@ func TestWaitLogLineCancelled(t *testing.T) {
 	}
 	if got := px4Hung(err); got.Error() != err.Error() {
 		t.Fatal("px4Hung must pass other errors through")
+	}
+}
+
+func TestPX4Pose(t *testing.T) {
+	if got := px4Pose(config.Drone{X: 1, Y: 2}); got != "PX4_GZ_MODEL_POSE=1,2" {
+		t.Errorf("no yaw: %s", got)
+	}
+	if got := px4Pose(config.Drone{X: 1, Y: 2, Yaw: 180}); got != fmt.Sprintf("PX4_GZ_MODEL_POSE=1,2,0,0,0,%g", math.Pi) {
+		t.Errorf("yaw 180: %s", got)
+	}
+	if got := px4Pose(config.Drone{X: 1, Y: 2, Z: 0.5}); got != "PX4_GZ_MODEL_POSE=1,2,0.5,0,0,0" {
+		t.Errorf("z 0.5: %s", got)
 	}
 }
